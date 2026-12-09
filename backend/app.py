@@ -6,6 +6,7 @@ Input validation is driven by backend/feature_schema.json.
 from pathlib import Path
 import json
 import math
+import os
 
 import joblib
 import pandas as pd
@@ -111,4 +112,6 @@ def predict():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # Local default is 127.0.0.1. The Docker image sets FLASK_HOST=0.0.0.0 so the
+    # published container port is reachable from the host.
+    app.run(host=os.environ.get("FLASK_HOST", "127.0.0.1"), port=5000, debug=False)

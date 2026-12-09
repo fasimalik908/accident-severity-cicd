@@ -147,8 +147,11 @@ All Python pins are in `backend/requirements.txt`; the frontend lock file is `fr
 accident-severity-cicd/
 ├── .github/workflows/
 │   ├── ci.yml                 # Full-stack CI (backend + frontend jobs)
+│   ├── docker-build.yml       # Docker CI: build images, test in container, smoke test
 │   └── pages.yml              # Deploy Angular to GitHub Pages
+├── compose.yaml               # Docker Compose: backend + frontend services
 ├── backend/
+│   ├── Dockerfile, .dockerignore
 │   ├── app.py                 # Flask API (/health, /predict)
 │   ├── feature_schema.json    # shared input contract (API + UI)
 │   ├── models/model_bundle.joblib
@@ -162,7 +165,9 @@ accident-severity-cicd/
 │   ├── troubleshooting.md
 │   └── evidence/              # metrics, screenshot, run links
 ├── frontend/                  # Angular 22 app
-│   ├── proxy.conf.json        # /api -> http://127.0.0.1:5000
+│   ├── Dockerfile, .dockerignore
+│   ├── proxy.conf.json        # /api -> http://127.0.0.1:5000 (local)
+│   ├── proxy.docker.json      # /api -> http://backend:5000 (inside Docker Compose)
 │   └── src/app/               # app.ts, app.html, app.css, service, specs
 ├── notebooks/train_small_lgbm.py
 └── README.md
@@ -221,6 +226,35 @@ Notes for the low-memory development PC:
 - The two `*_NUM_THREADS` variables stop OpenBLAS from failing with `Memory allocation still failed` when memory is tight.
 - `--poll 2000` is needed because the native file watcher makes `ng serve` exit silently on this machine. On other machines `npx ng serve --proxy-config proxy.conf.json` is enough.
 
+## Running with Docker
+
+Prerequisite: Docker Desktop (Docker Engine + Compose v2). From the repository root:
+
+```bash
+docker compose up --build        # build both images and start them (attached; Ctrl+C stops)
+docker compose up -d --wait      # or: start in the background and wait until both are healthy
+docker compose ps                # accident-backend and accident-frontend should be "Up (healthy)"
+```
+
+Then open http://localhost:4200 and use the form as above. Stop with `docker compose down`.
+
+| Service | Image (base) | Port | Notes |
+|---|---|---|---|
+| `backend` | `python:3.14-slim` + `libgomp1` | 5000 | Same pinned `requirements.txt` as CI; `FLASK_HOST=0.0.0.0`; healthcheck calls `/health` |
+| `frontend` | `node:22-alpine` | 4200 | `ng serve --host 0.0.0.0 --proxy-config proxy.docker.json`; starts only after the backend is healthy |
+
+How the containers talk: the browser only talks to the frontend (`localhost:4200/api/...`). The Angular dev server inside the frontend container forwards `/api/*` to `http://backend:5000` over the Compose network. Because of this proxy, the browser never calls Flask directly, so no CORS setup is needed. The frontend image is built with an extra build context (`backend`) because the form is generated from `backend/feature_schema.json` and `backend/test_payload.json`.
+
+Checks used during development:
+
+```bash
+docker compose run --rm --no-deps backend python -m pytest -q tests/test_api.py   # 12 passed
+curl -s -X POST -H 'Content-Type: application/json' --data @backend/test_payload.json \
+  http://localhost:4200/api/predict                                                # "label":"Severity 3"
+```
+
+These are local development containers (Flask development server, Angular dev server). They are not a production deployment.
+
 ## Testing
 
 ```powershell
@@ -278,7 +312,7 @@ Response shape (the numbers only illustrate the format):
 
 ## CI/CD
 
-Both workflows run on every push to `main` and can also be started manually (`workflow_dispatch`).
+All three workflows run on every push to `main` and can also be started manually (`workflow_dispatch`).
 
 **`.github/workflows/ci.yml` - "Full-stack CI"** (also runs on pull requests to `main`)
 
@@ -289,6 +323,13 @@ Both workflows run on every push to `main` and can also be started manually (`wo
 
 - `deploy` job: Node 22, `npm ci`, `npm test -- --watch=false` (the unit tests run again before building, so a failing test blocks the deployment), `npx ng build --configuration production --base-href /accident-severity-cicd/`, uploads `frontend/dist/frontend/browser` as the Pages artifact and deploys it with `actions/deploy-pages`.
 - Repository setting required: **Settings > Pages > Source = GitHub Actions**.
+
+**`.github/workflows/docker-build.yml` - "Full Stack Docker Build"** (also runs on pull requests to `main`)
+
+- `docker-build` job: Ubuntu, `docker compose build`, then runs the 12 API tests inside the backend image.
+- Starts the stack with `docker compose up -d --wait` (healthchecks), then runs a smoke test: `/health`, the Angular page, and a POST of `backend/test_payload.json` through the frontend proxy, which must return `"label":"Severity 3"`.
+- Prints the container logs if a step fails, and always runs `docker compose down`.
+- A green run shows that the images build and that the containerised stack answers one known request. It does not push images to a registry, deploy to a server, or prove model accuracy.
 
 One-time prerequisite for pushing workflow files with the GitHub CLI: the login needs the `workflow` scope.
 

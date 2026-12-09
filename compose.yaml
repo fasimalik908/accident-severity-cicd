@@ -1,0 +1,35 @@
+# Run the full stack locally:  docker compose up --build
+# Frontend: http://localhost:4200   Backend API: http://localhost:5000/health
+services:
+  backend:
+    build: ./backend
+    image: accident-severity-backend
+    container_name: accident-backend
+    ports:
+      - "5000:5000"
+    healthcheck:
+      # depends_on alone does not wait for Flask to be ready; this check does.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        backend: ./backend
+    image: accident-severity-frontend
+    container_name: accident-frontend
+    ports:
+      - "4200:4200"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4200/"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
