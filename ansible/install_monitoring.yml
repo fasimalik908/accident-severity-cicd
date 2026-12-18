@@ -1,0 +1,115 @@
+---
+# Install basic monitoring / troubleshooting tools into every running app container.
+#
+#   cd ansible && ansible-playbook install_monitoring.yml
+#
+# Idempotent: the first run installs what is missing (changed > 0); a second run
+# finds everything in place and reports changed=0 for every container.
+#
+# Images: php:8.4-apache and nginx:stable (Debian) ship without Python, which
+# Ansible modules need, so step 1 installs it with the `raw` module (plain shell,
+# no Python required). python:3.14-slim already has Python.
+
+- name: Install monitoring tools in the application containers
+  hosts: app_containers
+  gather_facts: false   # facts need Python; gathered after the bootstrap below
+
+  vars:
+    monitoring_packages_debian: [curl, htop, net-tools, procps]
+    # Only used if a container is Alpine-based instead of Debian.
+    monitoring_packages_alpine: [curl, htop, net-tools, procps-ng]
+    apt_cache_valid_time: 3600   # seconds; skip `apt-get update` if the cache is newer
+    tool_checks:
+      - {name: htop, cmd: [htop, --version], expect: htop, ok_rc: [0]}
+      - {name: curl, cmd: [curl, --version], expect: curl, ok_rc: [0]}
+      # net-tools' netstat exits with E_VERSION (5) after printing its version.
+      - {name: netstat, cmd: [netstat, --version], expect: net-tools, ok_rc: [0, 5]}
+      - {name: ps, cmd: [ps, --version], expect: procps, ok_rc: [0]}
+
+  tasks:
+    # 1. Bootstrap Python only where it is missing. The script prints a marker so
+    #    `changed_when` can tell "installed now" from "already there".
+    #    On Debian we require the system /usr/bin/python3 with the apt bindings
+    #    (python3-apt), which ansible.builtin.apt uses.
+    - name: Bootstrap Python for Ansible (raw, only if missing)
+      ansible.builtin.raw: |
+        if command -v apt-get >/dev/null 2>&1; then
+          if /usr/bin/python3 -c 'import apt' >/dev/null 2>&1; then
+            echo PYTHON_PRESENT
+          else
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq &&
+              apt-get install -y -qq --no-install-recommends python3 python3-apt >/dev/null &&
+              echo PYTHON_INSTALLED
+          fi
+        elif command -v apk >/dev/null 2>&1; then
+          if command -v python3 >/dev/null 2>&1; then
+            echo PYTHON_PRESENT
+          else
+            apk add --no-cache python3 >/dev/null && echo PYTHON_INSTALLED
+          fi
+        else
+          echo "No supported package manager (apt-get or apk) found" >&2
+          exit 1
+        fi
+      register: python_bootstrap
+      changed_when: "'PYTHON_INSTALLED' in python_bootstrap.stdout"
+      failed_when: >-
+        python_bootstrap.rc != 0 or
+        ('PYTHON_PRESENT' not in python_bootstrap.stdout and
+         'PYTHON_INSTALLED' not in python_bootstrap.stdout)
+
+    # 2. Facts (OS family, distribution, Python) are available from here on.
+    - name: Gather minimal facts
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+    # 3. Install the tools. state=present + cache_valid_time keep re-runs at changed=0.
+    - name: Install curl, htop, net-tools, procps (Debian, apt)
+      ansible.builtin.apt:
+        name: "{{ monitoring_packages_debian }}"
+        state: present
+        update_cache: true
+        cache_valid_time: "{{ apt_cache_valid_time }}"
+        install_recommends: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Install curl, htop, net-tools, procps (Alpine, apk)
+      ansible.builtin.package:
+        name: "{{ monitoring_packages_alpine }}"
+        state: present
+      when: ansible_facts['os_family'] == 'Alpine'
+
+    # 4. Verify: read-only commands (changed_when: false), then assert on the results.
+    - name: Run the version commands
+      ansible.builtin.command:
+        argv: "{{ item.cmd }}"
+      loop: "{{ tool_checks }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: tool_results
+      changed_when: false
+      failed_when: false
+
+    - name: Assert every tool is installed and answers
+      ansible.builtin.assert:
+        that:
+          - item.rc in item.item.ok_rc
+          - item.item.expect in (item.stdout ~ item.stderr)
+        fail_msg: "{{ item.item.name }} check failed (rc={{ item.rc }}): {{ (item.stdout ~ item.stderr) | trim }}"
+        success_msg: "{{ item.item.name }} OK"
+        quiet: true
+      loop: "{{ tool_results.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    # 5. One short summary per container.
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "container : {{ inventory_hostname }}"
+          - "os        : {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+          - "python    : {{ 'installed by this run' if python_bootstrap is changed else 'already present' }}"
+          - >-
+            tools     : {% for r in tool_results.results %}{{ (r.stdout_lines + r.stderr_lines)
+            | first | default('') }}{{ '' if loop.last else ' | ' }}{% endfor %}

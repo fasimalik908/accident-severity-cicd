@@ -18,8 +18,9 @@ Thumbs.db
 # Uncomment the next two lines if your data/models cannot be published:
 # data/
 # backend/models/
-# Raw datasets (only data/sample_inputs.csv is published)
+# Raw datasets: only the documented samples in dataset/ are published (see dataset/README.md)
 *.csv
-!data/sample_inputs.csv
+!dataset/sample_inputs.csv
+!dataset/us_accidents_sample_10k.csv
 # Local logs
 *.log

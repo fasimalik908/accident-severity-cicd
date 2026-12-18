@@ -1,0 +1,8 @@
+# Python 3.11+ (versions from the Lab 2 research project's requirements.txt).
+# make_sample.py needs only numpy, pandas and pyarrow.
+numpy==1.26.4
+pandas==2.2.2
+pyarrow==18.1.0
+# Needed only by the copied Lab 2 pipeline scripts:
+scikit-learn==1.5.0          # split_data.py, preprocessing.py, paper_preprocessing.py
+huggingface_hub==0.27.1      # download_data.py (re-downloads the 7 source shards, ~1.1 GB)
