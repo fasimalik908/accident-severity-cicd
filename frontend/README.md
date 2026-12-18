@@ -1,59 +1,50 @@
-# Frontend
+# Frontend (Angular 22)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.4.
+User interface of the accident severity platform. It talks only to the PHP REST API
+(`backend-php/`), never directly to the ML service.
 
-## Development server
+| Route | Auth | Page |
+|---|---|---|
+| `/login`, `/register` | – | Sign in / create an account (token stored in localStorage) |
+| `/predict` | yes | 12-input form generated from `ml-service/feature_schema.json`; result + link to the saved record |
+| `/records` | yes | Prediction history with pagination |
+| `/records/:id` | yes | Input table, probability per class, delete |
+| `/about` | – | Severity level meanings and research results (`GET /api/catalog`) |
 
-To start a local development server, run:
+An HTTP interceptor adds `Authorization: Bearer <token>`; a 401 clears the session and opens `/login`.
 
-```bash
-ng serve
-```
+The form schema and the "Fill sample values" example are imported at build time from
+`../ml-service/feature_schema.json` and `../ml-service/test_payload.json`.
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## Development
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Requires Node 22. Start the PHP API on `127.0.0.1:8000` first (see `backend-php/README.md`), then:
 
 ```bash
-ng generate --help
+npm ci
+npx ng serve            # http://localhost:4200, /api/* is proxied to http://127.0.0.1:8000 (proxy.conf.json)
 ```
 
-## Building
-
-To build the project run:
+## Quality checks (same as CI)
 
 ```bash
-ng build
+npm run lint                  # ESLint (angular-eslint, flat config: eslint.config.js)
+npm run typecheck             # tsc --noEmit -p tsconfig.app.json
+npm test -- --watch=false     # Vitest unit tests (services, interceptor, guards, pages)
+npm run build                 # production build -> dist/frontend/browser
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+## Docker
 
-## Running unit tests
+`Dockerfile` is a multi-stage build: `node:22-bookworm-slim` runs `npm ci` and `npm run build`,
+then `nginx:stable` (Debian) serves `dist/frontend/browser` with an SPA fallback and proxies
+`/api/` to `${BACKEND_UPSTREAM}` (default `http://backend-php:80`, `/api` prefix kept).
+The nginx config is `nginx/default.conf.template` (rendered by the image's envsubst step).
+`GET /healthz` is used by the container HEALTHCHECK.
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+The build needs the extra context `ml` (the `ml-service/` folder). Compose passes it with
+`additional_contexts: { ml: ./ml-service }`; by hand:
 
 ```bash
-ng test
+docker build --build-context ml=../ml-service -t accident-severity-frontend .
 ```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
