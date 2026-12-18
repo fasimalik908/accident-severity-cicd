@@ -1,0 +1,23 @@
+E2E target: http://3.110.84.204
+------------------------------------------------------------
+PASS  GET / -> 200, Angular index.html (<app-root>)
+PASS  GET /records -> 200, SPA fallback to index.html
+PASS  GET /api/health -> ok (database ok, ml_service ok)
+PASS  GET /api/catalog -> 4 severity levels
+PASS  GET /api/catalog/features -> 12 input features
+PASS  POST /api/auth/register -> 201 (e2e-1797611110-82518-12301@example.com)
+PASS  POST /api/auth/register (duplicate) -> 409
+PASS  POST /api/auth/register (invalid) -> 422 with field errors
+PASS  POST /api/auth/login -> 200, bearer token
+PASS  POST /api/auth/login (wrong password) -> 401
+PASS  GET /api/auth/me -> 200, e2e-1797611110-82518-12301@example.com
+PASS  POST /api/predict (no token) -> 401
+PASS  POST /api/predict -> 201, Severity 3, record_id=2
+PASS  POST /api/predict (invalid features) -> 400
+PASS  GET /api/records -> 200, total >= 1, contains record 2
+PASS  GET /api/records/2 -> 200, input.State=PA, 4 probabilities summing to 1
+PASS  GET /api/records/2 as another user -> 404
+PASS  DELETE /api/records/2 -> 204, then GET -> 404
+PASS  POST /api/auth/logout -> 204, then /api/auth/me -> 401
+------------------------------------------------------------
+All 19 E2E assertions passed against http://3.110.84.204
