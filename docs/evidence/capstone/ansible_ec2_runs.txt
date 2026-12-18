@@ -1,0 +1,174 @@
+# Ansible on EC2 (3.110.84.204) via DOCKER_HOST=ssh://ubuntu@<ip>, 18 Dec 2026
+## Run 1
+
+PLAY [Install monitoring tools in the application containers] ******************
+
+TASK [Bootstrap Python for Ansible (raw, only if missing)] *********************
+changed: [research-backend-php]
+changed: [research-frontend]
+changed: [research-ml-service]
+
+TASK [Gather minimal facts] ****************************************************
+ok: [research-backend-php]
+ok: [research-frontend]
+ok: [research-ml-service]
+
+TASK [Install curl, htop, net-tools, procps (Debian, apt)] *********************
+changed: [research-frontend]
+changed: [research-backend-php]
+changed: [research-ml-service]
+
+TASK [Install curl, htop, net-tools, procps (Alpine, apk)] *********************
+skipping: [research-frontend]
+skipping: [research-backend-php]
+skipping: [research-ml-service]
+
+TASK [Run the version commands] ************************************************
+ok: [research-backend-php] => (item=htop)
+ok: [research-frontend] => (item=htop)
+ok: [research-ml-service] => (item=htop)
+ok: [research-backend-php] => (item=curl)
+ok: [research-frontend] => (item=curl)
+ok: [research-ml-service] => (item=curl)
+ok: [research-backend-php] => (item=netstat)
+ok: [research-frontend] => (item=netstat)
+ok: [research-ml-service] => (item=netstat)
+ok: [research-backend-php] => (item=ps)
+ok: [research-frontend] => (item=ps)
+ok: [research-ml-service] => (item=ps)
+
+TASK [Assert every tool is installed and answers] ******************************
+ok: [research-ml-service] => (item=htop)
+ok: [research-backend-php] => (item=htop)
+ok: [research-frontend] => (item=htop)
+ok: [research-backend-php] => (item=curl)
+ok: [research-ml-service] => (item=curl)
+ok: [research-frontend] => (item=curl)
+ok: [research-frontend] => (item=netstat)
+ok: [research-ml-service] => (item=netstat)
+ok: [research-backend-php] => (item=netstat)
+ok: [research-frontend] => (item=ps)
+ok: [research-ml-service] => (item=ps)
+ok: [research-backend-php] => (item=ps)
+
+TASK [Summary] *****************************************************************
+ok: [research-frontend] => 
+    msg:
+    - 'container : research-frontend'
+    - 'os        : Debian 13.8'
+    - 'python    : installed by this run'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+ok: [research-backend-php] => 
+    msg:
+    - 'container : research-backend-php'
+    - 'os        : Debian 13.8'
+    - 'python    : installed by this run'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+ok: [research-ml-service] => 
+    msg:
+    - 'container : research-ml-service'
+    - 'os        : Debian 13.8'
+    - 'python    : installed by this run'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+
+PLAY RECAP *********************************************************************
+research-backend-php       : ok=6    changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+research-frontend          : ok=6    changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+research-ml-service        : ok=6    changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+
+
+## Run 2 (idempotency check)
+
+PLAY [Install monitoring tools in the application containers] ******************
+
+TASK [Bootstrap Python for Ansible (raw, only if missing)] *********************
+ok: [research-backend-php]
+ok: [research-ml-service]
+ok: [research-frontend]
+
+TASK [Gather minimal facts] ****************************************************
+ok: [research-frontend]
+ok: [research-backend-php]
+ok: [research-ml-service]
+
+TASK [Install curl, htop, net-tools, procps (Debian, apt)] *********************
+ok: [research-frontend]
+ok: [research-ml-service]
+ok: [research-backend-php]
+
+TASK [Install curl, htop, net-tools, procps (Alpine, apk)] *********************
+skipping: [research-frontend]
+skipping: [research-backend-php]
+skipping: [research-ml-service]
+
+TASK [Run the version commands] ************************************************
+ok: [research-frontend] => (item=htop)
+ok: [research-backend-php] => (item=htop)
+ok: [research-ml-service] => (item=htop)
+ok: [research-backend-php] => (item=curl)
+ok: [research-frontend] => (item=curl)
+ok: [research-ml-service] => (item=curl)
+ok: [research-backend-php] => (item=netstat)
+ok: [research-frontend] => (item=netstat)
+ok: [research-ml-service] => (item=netstat)
+ok: [research-backend-php] => (item=ps)
+ok: [research-ml-service] => (item=ps)
+ok: [research-frontend] => (item=ps)
+
+TASK [Assert every tool is installed and answers] ******************************
+ok: [research-frontend] => (item=htop)
+ok: [research-ml-service] => (item=htop)
+ok: [research-backend-php] => (item=htop)
+ok: [research-frontend] => (item=curl)
+ok: [research-ml-service] => (item=curl)
+ok: [research-backend-php] => (item=curl)
+ok: [research-ml-service] => (item=netstat)
+ok: [research-frontend] => (item=netstat)
+ok: [research-ml-service] => (item=ps)
+ok: [research-backend-php] => (item=netstat)
+ok: [research-frontend] => (item=ps)
+ok: [research-backend-php] => (item=ps)
+
+TASK [Summary] *****************************************************************
+ok: [research-frontend] => 
+    msg:
+    - 'container : research-frontend'
+    - 'os        : Debian 13.8'
+    - 'python    : already present'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+ok: [research-backend-php] => 
+    msg:
+    - 'container : research-backend-php'
+    - 'os        : Debian 13.8'
+    - 'python    : already present'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+ok: [research-ml-service] => 
+    msg:
+    - 'container : research-ml-service'
+    - 'os        : Debian 13.8'
+    - 'python    : already present'
+    - 'tools     : htop 3.4.1 | curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10
+        zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1
+        nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10 | net-tools 2.10 | ps
+        from procps-ng 4.0.4'
+
+PLAY RECAP *********************************************************************
+research-backend-php       : ok=6    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+research-frontend          : ok=6    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+research-ml-service        : ok=6    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+
