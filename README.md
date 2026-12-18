@@ -171,7 +171,18 @@ Security group inbound rules (least privilege):
 | SSH | 22 | 0.0.0.0/0 (key-only login) | Administration and the GitHub Actions deploy job |
 | HTTP | 80 | 0.0.0.0/0 | Public web interface (nginx); PHP and Python are not exposed |
 
-Instance details, the live URL and screenshots are recorded in [`docs/evidence/`](docs/evidence/).
+**Live deployment:** http://3.110.84.204
+
+| Item | Value |
+|---|---|
+| Instance | t3.micro, region `ap-south-1` (Mumbai), Ubuntu 26.04 LTS x86_64, 2 vCPU, 908 MiB RAM + 2 GiB swap, 20 GiB disk |
+| Runtime | Docker 29.10.2, Docker Compose v5.8.1; images `ghcr.io/fasimalik908/accident-severity-*:v1.0.0` |
+| Container memory (idle) | frontend 9.5 MiB · backend-php 43.9 MiB · ml-service 67.8 MiB |
+| Image sizes | frontend 251 MB · backend-php 756 MB · ml-service 744 MB |
+| Response time from Islamabad (mean of 10) | `/` 0.14 s · `/api/health` 0.17 s |
+| Live E2E (from outside AWS) | 19/19 assertions passed; ports 5000, 8000 and 8080 unreachable from the internet |
+
+Evidence: [`docs/evidence/capstone/`](docs/evidence/capstone/) (`ec2_status.txt`, `e2e_live_ec2.txt`, `ansible_ec2_runs.txt`).
 
 **Ansible** ([`ansible/`](ansible/README.md)): `inventory.ini` targets the three running containers with the `community.docker.docker` connection plugin; `install_monitoring.yml` installs and verifies `curl`, `htop`, `net-tools` and `procps` in every container in one run and is idempotent.
 
@@ -181,7 +192,7 @@ ansible-playbook install_monitoring.yml      # run 1: installs (changed=2 per co
 ansible-playbook install_monitoring.yml      # run 2: changed=0 (idempotent)
 ```
 
-Recorded local run (Docker Desktop, 18 Dec 2026):
+Recorded runs (18 Dec 2026), the same result locally on Docker Desktop and on EC2 (`DOCKER_HOST=ssh://ubuntu@3.110.84.204`, full log in `docs/evidence/capstone/ansible_ec2_runs.txt`):
 
 ```text
 Run 1   research-backend-php : ok=6 changed=2 failed=0 skipped=1

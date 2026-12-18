@@ -1,0 +1,29 @@
+## docker compose ps
+NAME                   IMAGE                                                       COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+research-backend-php   ghcr.io/fasimalik908/accident-severity-backend-php:v1.0.0   "docker-php-entrypoi…"   backend-php   5 minutes ago   Up 5 minutes (healthy)   127.0.0.1:8000->80/tcp
+research-frontend      ghcr.io/fasimalik908/accident-severity-frontend:v1.0.0      "/docker-entrypoint.…"   frontend      5 minutes ago   Up 5 minutes (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+research-ml-service    ghcr.io/fasimalik908/accident-severity-ml-service:v1.0.0    "python app.py"          ml-service    5 minutes ago   Up 5 minutes (healthy)   5000/tcp
+
+## docker stats
+NAME                   CPU %     MEM USAGE / LIMIT
+research-frontend      0.00%     9.5MiB / 908.6MiB
+research-backend-php   0.00%     43.93MiB / 908.6MiB
+research-ml-service    0.01%     67.78MiB / 908.6MiB
+
+## images
+REPOSITORY:TAG                                              SIZE
+ghcr.io/fasimalik908/accident-severity-ml-service:v1.0.0    744MB
+ghcr.io/fasimalik908/accident-severity-frontend:v1.0.0      251MB
+ghcr.io/fasimalik908/accident-severity-backend-php:v1.0.0   756MB
+
+## network
+27a2e4f5e31d   accident-severity_app-net   bridge    local
+
+## host
+Ubuntu 26.04.1 LTS, x86_64, 2 vCPU
+               total        used        free      shared  buff/cache   available
+Mem:           908Mi       370Mi       270Mi       2.5Mi       397Mi       538Mi
+Swap:          2.0Gi       286Mi       1.7Gi
+/dev/root        19G  6.4G   12G  35% /
+Docker version 29.10.2, build 57d3ebd
+Docker Compose version v5.8.1
