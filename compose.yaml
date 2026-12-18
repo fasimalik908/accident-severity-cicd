@@ -1,35 +1,90 @@
-# Run the full stack locally:  docker compose up --build
-# Frontend: http://localhost:4200   Backend API: http://localhost:5000/health
+# US-Accidents severity research platform: the whole stack with one command.
+#
+#   cp .env.example .env        # optional: every variable below has a default
+#   docker compose up -d --build
+#
+#   Browser:      http://localhost:${FRONTEND_PORT:-8080}
+#   PHP API:      http://127.0.0.1:${BACKEND_PORT:-8000}/api/health   (localhost only)
+#   ML service:   internal only (http://ml-service:5000 on the app-net network)
+#
+# Start order: ml-service healthy -> backend-php healthy -> frontend.
+name: accident-severity
+
+x-common: &common
+  restart: unless-stopped
+  networks:
+    - app-net
+
 services:
-  backend:
-    build: ./backend
-    image: accident-severity-backend
-    container_name: accident-backend
-    ports:
-      - "5000:5000"
+  ml-service:
+    <<: *common
+    build:
+      context: ./ml-service
+    image: ${IMAGE_PREFIX:-ghcr.io/fasimalik908}/accident-severity-ml-service:${IMAGE_TAG:-v1.0.0}
+    container_name: research-ml-service
+    environment:
+      FLASK_HOST: ${FLASK_HOST:-0.0.0.0}
+    expose:
+      - "5000"
     healthcheck:
-      # depends_on alone does not wait for Flask to be ready; this check does.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
       interval: 5s
       timeout: 5s
       retries: 12
+      start_period: 15s
+
+  backend-php:
+    <<: *common
+    build:
+      context: ./backend-php
+    image: ${IMAGE_PREFIX:-ghcr.io/fasimalik908}/accident-severity-backend-php:${IMAGE_TAG:-v1.0.0}
+    container_name: research-backend-php
+    environment:
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:5000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
+      TOKEN_TTL_HOURS: ${TOKEN_TTL_HOURS:-24}
+      DB_PATH: ${DB_PATH:-/var/www/data/app.sqlite}
+    ports:
+      # Published on the loopback interface only: the public entry point is the frontend.
+      - "127.0.0.1:${BACKEND_PORT:-8000}:80"
+    volumes:
+      - php-data:/var/www/data
+    depends_on:
+      ml-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
       start_period: 10s
 
   frontend:
+    <<: *common
     build:
       context: ./frontend
+      # The Angular form is generated from ml-service/feature_schema.json and test_payload.json.
       additional_contexts:
-        backend: ./backend
-    image: accident-severity-frontend
-    container_name: accident-frontend
+        ml: ./ml-service
+    image: ${IMAGE_PREFIX:-ghcr.io/fasimalik908}/accident-severity-frontend:${IMAGE_TAG:-v1.0.0}
+    container_name: research-frontend
+    environment:
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:-http://backend-php:80}
     ports:
-      - "4200:4200"
+      - "${FRONTEND_PORT:-8080}:80"
     depends_on:
-      backend:
+      backend-php:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4200/"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/"]
       interval: 10s
       timeout: 5s
-      retries: 18
-      start_period: 30s
+      retries: 6
+      start_period: 10s
+
+networks:
+  app-net:
+    driver: bridge
+
+volumes:
+  php-data:
