@@ -1,12 +1,12 @@
 /**
  * Single source of truth for the model inputs.
  *
- * The form is built from backend/feature_schema.json, the same file the
- * Flask API uses to validate requests. Nothing here is copied by hand:
- * if the backend schema changes, the form follows on the next build.
+ * The form is built from ml-service/feature_schema.json, the same file the
+ * ML service uses to validate requests. Nothing here is copied by hand:
+ * if the schema changes, the form follows on the next build.
  */
-import schemaJson from '../../../backend/feature_schema.json';
-import samplePayloadJson from '../../../backend/test_payload.json';
+import schemaJson from '../../../ml-service/feature_schema.json';
+import samplePayloadJson from '../../../ml-service/test_payload.json';
 
 export type FeatureKind = 'category' | 'number' | 'boolean';
 
@@ -41,5 +41,5 @@ export const DISCLAIMER: string = schema.disclaimer;
 export const MODEL_VERSION: string = schema.model_version;
 export const TARGET: string = schema.target;
 
-/** Valid example record (backend/test_payload.json) used by "Fill sample values". */
+/** Valid example record (ml-service/test_payload.json) used by "Fill sample values". */
 export const SAMPLE_INPUT: PredictionPayload = samplePayloadJson as PredictionPayload;

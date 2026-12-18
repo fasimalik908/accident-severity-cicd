@@ -1,26 +1,19 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PredictionResponse } from './core/api.models';
 import { PredictionPayload } from './feature-schema';
 
-/** Response body of POST /predict (see backend/app.py). */
-export interface PredictionResponse {
-  prediction: number;
-  label: string;
-  classes: number[];
-  probabilities: number[];
-  task: string;
-  model_version: string;
-  disclaimer: string;
-}
+export type { PredictionResponse } from './core/api.models';
 
-/** Relative URL: the dev server proxies /api/* to the local Flask API (proxy.conf.json). */
+/** PHP API route (same origin: nginx in Docker, proxy.conf.json in `ng serve`). */
 export const PREDICT_URL = '/api/predict';
 
 @Injectable({ providedIn: 'root' })
 export class PredictionService {
   private readonly http = inject(HttpClient);
 
+  /** Runs the model and saves a record for the signed-in user (HTTP 201). */
   predict(payload: PredictionPayload): Observable<PredictionResponse> {
     return this.http.post<PredictionResponse>(PREDICT_URL, payload);
   }
