@@ -25,10 +25,10 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DATA = Path("C:/Users/MALIK/Desktop/US-Accidents-ML-Research/data/"
-                    "processed/us_accidents_300k_clean_engineered.csv")
-DATA = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DATA
-MODELS = ROOT / "backend" / "models"
+if len(sys.argv) < 2:
+    sys.exit("Usage: python notebooks/train_small_lgbm.py <path-to-us_accidents_300k_clean_engineered.csv>")
+DATA = Path(sys.argv[1])
+MODELS = ROOT / "ml-service" / "models"
 
 TARGET = "Severity"
 FEATURES = ["Source", "State", "Hour", "Day_of_Week", "Temperature(F)",
@@ -165,15 +165,15 @@ schema = {
     "features": schema_features,
     "test_metrics": metrics,
 }
-(ROOT / "backend" / "feature_schema.json").write_text(
+(ROOT / "ml-service" / "feature_schema.json").write_text(
     json.dumps(schema, indent=2), encoding="utf-8")
 
 # Three test-set records (no target); booleans written back as True/False.
-(ROOT / "data").mkdir(exist_ok=True)
+(ROOT / "dataset").mkdir(exist_ok=True)
 sample = X_test.head(3).copy()
 for col in BOOLEAN:
     sample[col] = sample[col].astype(bool)
-sample.to_csv(ROOT / "data" / "sample_inputs.csv", index=False)
+sample.to_csv(ROOT / "dataset" / "sample_inputs.csv", index=False)
 
 first = X_test.iloc[[0]]
 print("X_test.iloc[0] prediction:", pipeline.predict(first).tolist(),

@@ -1,373 +1,248 @@
-# US Accident Severity Prediction
+# US-Accidents Severity: Multi-Technology DevOps & Reproducible Research Platform
 
-[![Full-stack CI](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/ci.yml/badge.svg)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/ci.yml)
-[![Deploy Angular to GitHub Pages](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/pages.yml/badge.svg)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/pages.yml)
+[![Backend CI (PHP)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/backend-ci.yml/badge.svg?branch=develop)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/backend-ci.yml)
+[![Frontend CI (Angular)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/frontend-ci.yml/badge.svg?branch=develop)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/frontend-ci.yml)
+[![Integration & E2E (full stack)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/integration-e2e.yml/badge.svg?branch=develop)](https://github.com/fasimalik908/accident-severity-cicd/actions/workflows/integration-e2e.yml)
 
-A full-stack machine learning lab project: a LightGBM classifier predicts the **Severity (1-4)** of a US traffic accident from 12 inputs known at the moment the accident happens. The model is served by a **Flask** REST API, used through an **Angular** form, tested and built by **GitHub Actions**, and the static Angular UI is deployed to **GitHub Pages**.
+Semester research project turned into a containerised, multi-technology system: an **Angular** UI talks to a **PHP REST API**, which handles users, sessions and prediction records and calls the **Python/LightGBM** research model as an internal microservice. Everything runs with **Docker Compose**, is checked by **three GitHub Actions pipelines**, is deployed to **AWS EC2**, and is configured at runtime with **Ansible**.
 
-> **Teaching/research prototype only.** This model is not accurate enough for real use and must not be used for operational, safety or insurance decisions. See [Limitations](#limitations).
-
-## Live links
-
-| What | Link |
+| | |
 |---|---|
+| Student | Muhammad Fasihullah · 233138 · BSSE-F23-A · Department of Creative Technologies, FCAI, Air University |
+| Course | DevOps Lab, Semester VII (Fall 2026) |
 | Repository | https://github.com/fasimalik908/accident-severity-cicd |
-| GitHub Pages (static UI) | https://fasimalik908.github.io/accident-severity-cicd/ |
-| GitHub Actions runs | https://github.com/fasimalik908/accident-severity-cicd/actions |
+| Branches | `main` (release), `develop` (integration), `feature/*` (one per work package) |
 
-The Pages site shows the form only. The **Predict severity** button is disabled there and a notice explains that predictions need the Flask API running locally (see [Running locally](#running-locally)).
+> **Teaching/research prototype only.** Predictions are not reliable enough for operational, safety, emergency-response or insurance decisions. See [Limitations](#limitations).
 
-## Architecture
+## Contents
+
+1. [Research contribution & dataset](#1-research-contribution--dataset)
+2. [Multi-technology architecture](#2-multi-technology-architecture)
+3. [Local & Docker Compose guide](#3-local--docker-compose-guide)
+4. [Decoupled & combined CI/CD](#4-decoupled--combined-cicd)
+5. [AWS EC2 & Ansible](#5-aws-ec2--ansible)
+6. [Research manuscript & citation](#6-research-manuscript--citation)
+7. [Repository structure](#repository-structure) · [Limitations](#limitations) · [Versions](#versions)
+
+---
+
+## 1. Research contribution & dataset
+
+**Title.** *Leakage-Aware, Cost-Sensitive Prediction of Accident Severity at Onset with Temporal Validation: Revisiting WCFR Feature Selection on the US-Accidents Dataset* (M. Fasihullah, A. J. Peerzada; prepared for MDPI *Electronics*).
+
+**Problem.** Predict the traffic-impact severity (1–4) of a US road accident from information available when it is first reported. Published results on US-Accidents are often optimistic because they use post-event fields, ignore the strong class imbalance and evaluate on random splits of data that drift over time.
+
+**Baseline paper.** Alobidan, Y.A.; Li, A.; Soh, B.; Almudayni, Z. *Feature Selection for Accident Severity Modeling: A WCFR-Based Analysis on the U.S. Accidents Dataset.* Electronics 2026, 15(6), 1308. https://doi.org/10.3390/electronics15061308
+
+**Novel contribution (approved).**
+- **Leakage control:** only at-onset features (end time, end coordinates, distance and duration removed); WCFR re-run under this setting, with zero-aware discretisation for zero-inflated features such as precipitation.
+- **Cost-sensitive decisions:** per-class decision thresholds tuned on validation data, combined with a tuned class-weight strength.
+- **New at-onset features:** road type parsed from the street name and out-of-fold location target encoding, with an ablation study.
+- **Temporal validation:** train 2016–2020, validate 2021, test 2022–2023, showing how much random splits overestimate performance (label drift).
+
+**Results from the paper** (300,000-record sample, test set, five seeds):
+
+| Model | Macro-F1 (%) | Accuracy (%) |
+|---|---:|---:|
+| Base paper, WCFR + XGBoost (uses post-event features, cross-validation) | 54.76 | 83.70 |
+| At-onset LightGBM, untuned (our baseline) | 43.41 | 84.40 |
+| + per-class thresholds | 50.19 | 82.13 |
+| + hyper-parameter tuning | 53.22 ± 0.24 | 83.69 ± 0.30 |
+| **+ road-type and location features (final)** | **58.44 ± 0.32** | **87.27 ± 0.30** |
+| Temporal split (train 2016–2020, test 2022–2023), temporal-tuned | 44.87 ± 0.18 | 89.24 ± 0.53 |
+
+**Model deployed in this system.** The containerised service runs the smaller **12-input at-onset LightGBM model** from the course project (`ml-service/models/model_bundle.joblib`, `class_weight="balanced"`). Test split of 60,000 rows: accuracy 0.5681, Macro-F1 0.3826, balanced accuracy 0.6509 ([`docs/evidence/model_metrics.txt`](docs/evidence/model_metrics.txt)). Deploying the final 58.44 % model is future work.
+
+**Dataset** ([`dataset/`](dataset/README.md)): US-Accidents 2016–2023 (Moosavi et al.; Kaggle `sobhanmoosavi/us-accidents`; CC BY-NC-SA 4.0). The research sample has 300,000 records drawn at random (seed 42) with equal draws from each of the seven data shards.
+
+| File | Content |
+|---|---|
+| `dataset/us_accidents_300k_sample.parquet` | Full 300k sample used in the paper (46 columns, 35 MB) |
+| `dataset/us_accidents_sample_10k.csv` | 10,000-row CSV sample, stratified by severity (seed 42), same class shares |
+| `dataset/DATA_DICTIONARY.md` | All 46 columns: type, meaning, missing %, post-event flags, model inputs |
+| `dataset/scripts/` | Sampling and preprocessing scripts (provenance headers) |
+
+Class distribution: Severity 1 0.87 %, 2 79.64 %, 3 16.87 %, 4 2.62 %.
+
+## 2. Multi-technology architecture
 
 ```text
-                     LOCAL MACHINE (full stack)
- +-------------------------------+   /api/*   +------------------------------+
- | Angular dev server :4200      | ---------> | Flask API :5000              |
- | (ng serve + proxy.conf.json)  |  (proxy    |  GET  /health                |
- | form built from               |  strips    |  POST /predict               |
- | backend/feature_schema.json   |  /api)     |  validates with the schema   |
- +-------------------------------+            |  model_bundle.joblib         |
-                                              |  (sklearn Pipeline + LGBM)   |
-                                              +------------------------------+
-
-                     GITHUB
- push to main --> "Full-stack CI": backend job (pytest) + frontend job (Vitest, build)
-              \-> "Deploy Angular to GitHub Pages": Vitest, ng build --> GitHub Pages
-
- GitHub Pages = static Angular files only (no Python, no model, no API).
+ Browser ──HTTP──► frontend  (nginx:stable + Angular 22 build)          port 8080 local / 80 on EC2
+                     │  /api/* reverse proxy (same origin, no CORS needed in production)
+                     ▼
+                   backend-php  (php:8.4-apache, Composer)                127.0.0.1:8000 only
+                     │  users, bearer tokens, prediction records ──► SQLite (volume php-data)
+                     │  HTTP on the internal network: http://ml-service:5000
+                     ▼
+                   ml-service  (python:3.14-slim, Flask + LightGBM)       no published port
+                                 all three on the Docker bridge network "app-net"
 ```
 
-`backend/feature_schema.json` is the single contract between the two halves: Flask uses it to validate requests, and the Angular app imports the same file at build time to generate its form fields, so the two cannot drift apart.
+- **Angular → PHP:** the UI calls only `/api/...`. In Docker, nginx forwards `/api/` to `http://backend-php:80`. During development (`ng serve` on 4200), `proxy.conf.json` forwards to PHP on 8000, and PHP also has a CORS allow-list (`ALLOWED_ORIGINS`).
+- **PHP → Python:** `POST /api/predict` checks the bearer token, forwards the 12 input features to `ml-service` with cURL, stores the result as a record of the user and returns it. If the ML service is down, PHP answers 503 instead of failing.
+- **Single contract:** `ml-service/feature_schema.json` drives the Flask validation and the Angular form (imported at build time); PHP exposes it at `/api/catalog/features`.
 
-## Problem
+PHP API (details in [`backend-php/README.md`](backend-php/README.md)):
 
-Multiclass classification of the `Severity` column (1 = least impact on traffic, 4 = most) of US traffic accidents.
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/health` | – | PHP, database and ML-service status |
+| GET | `/api/catalog` · `/api/catalog/features` | – | Severity levels, model and research summary · input schema |
+| POST | `/api/auth/register` · `/api/auth/login` | – | Create user · get bearer token |
+| GET / POST | `/api/auth/me` · `/api/auth/logout` | Bearer | Current user · revoke token |
+| POST | `/api/predict` | Bearer | Predict severity and save a record (201) |
+| GET / DELETE | `/api/records`, `/api/records/{id}` | Bearer | Own prediction history, details, delete |
 
-Only information available **at accident onset** is used. Columns that are only known after the accident is over (`End_Time`, `Duration_Min`, `End_Lat`, `End_Lng`, `Distance(mi)`) are deliberately excluded, because using them would leak the outcome into the inputs.
+Security: bcrypt password hashes, random 256-bit tokens stored only as SHA-256 hashes (24 h expiry), prepared statements everywhere, records scoped to their owner (404 for other users), generic login error messages.
 
-## Data provenance
+## 3. Local & Docker Compose guide
 
-- Source: the public Kaggle **"US Accidents"** dataset (Sobhan Moosavi et al.).
-- We used a 300,000-row cleaned and feature-engineered sample, `us_accidents_300k_clean_engineered.csv`, produced in an earlier research project of ours.
-- The CSV (134 MB) is **not** included in this repository. Only `data/sample_inputs.csv` (3 example rows) is committed.
-- Class counts in the 300k sample:
+**Prerequisites:** Docker Desktop (Engine + Compose v2). For running without Docker: PHP ≥ 8.3 with Composer, Node.js 22, Python 3.14.
 
-| Severity | Rows | Share |
-|---|---:|---:|
-| 1 | 2,619 | 0.9% |
-| 2 | 238,905 | 79.6% |
-| 3 | 50,617 | 16.9% |
-| 4 | 7,859 | 2.6% |
+### Docker Compose (one command)
 
-## Model and preprocessing
+```bash
+git clone https://github.com/fasimalik908/accident-severity-cicd.git
+cd accident-severity-cicd
+cp .env.example .env              # optional: every variable has a default
+docker compose up -d --build      # builds the three images and starts them in order
+docker compose ps                 # research-ml-service, research-backend-php, research-frontend: (healthy)
+```
 
-A single scikit-learn `Pipeline`, saved as `backend/models/model_bundle.joblib` (3.15 MB; keys `pipeline`, `features`, `task`, `model_version = "1.0"`):
+Open http://localhost:8080 → **Register** → **Log in** → **Fill sample values** → **Predict** (sample input gives *Severity 3*) → **History**. Stop with `docker compose down` (add `-v` to delete the database volume).
 
-1. `ColumnTransformer`
-   - `OneHotEncoder(handle_unknown="ignore")` on `Source`, `State`, `Weather_Condition`
-   - numeric columns passed through unchanged
-   - boolean columns passed through as 0/1
-2. `LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=63, class_weight="balanced", random_state=42)`
-
-Data split: stratified 80/20 train/test (240,000 / 60,000 rows), `random_state=42`. All preprocessing is fitted on the training split only, inside the pipeline. Training script: `notebooks/train_small_lgbm.py`.
-
-## Input features
-
-All 12 fields are required. The API rejects missing or extra fields, unknown categories and out-of-range values with HTTP 400.
-
-| Name | Type | Allowed values / range |
+| Variable (`.env`) | Default | Meaning |
 |---|---|---|
-| `Source` | category | `Source1`, `Source2`, `Source3` |
-| `State` | category | 49 two-letter codes seen in training (48 states + `DC`; no `AK`, `HI`) |
-| `Hour` | integer | 0-23 |
-| `Day_of_Week` | integer | 0-6 (0 = Monday ... 6 = Sunday) |
-| `Temperature(F)` | number | -50 to 130 |
-| `Humidity(%)` | number | 0 to 100 |
-| `Visibility(mi)` | number | 0 to 100 |
-| `Wind_Speed(mph)` | number | 0 to 200 |
-| `Weather_Condition` | category | 101 values seen in training (e.g. `Fair`, `Cloudy`, `Light Rain`, `Fog`) |
-| `Crossing` | boolean | `true` / `false` |
-| `Junction` | boolean | `true` / `false` |
-| `Traffic_Signal` | boolean | `true` / `false` |
+| `IMAGE_PREFIX`, `IMAGE_TAG` | `ghcr.io/fasimalik908`, `v1.0.0` | Image names and semantic version tag (CI also pushes `latest`, `sha-<commit>`) |
+| `FRONTEND_PORT` | `8080` | Public port of nginx (80 on EC2) |
+| `BACKEND_PORT` | `8000` | PHP API on 127.0.0.1 (debugging only) |
+| `ML_SERVICE_URL` | `http://ml-service:5000` | Where PHP finds the model service |
+| `ALLOWED_ORIGINS` | `http://localhost:4200,…` | CORS allow-list for `ng serve` |
+| `TOKEN_TTL_HOURS`, `DB_PATH` | `24`, `/var/www/data/app.sqlite` | Token lifetime, SQLite file in the `php-data` volume |
+| `BACKEND_UPSTREAM` | `http://backend-php:80` | nginx `/api/` target |
 
-The full lists of allowed values are in [`backend/feature_schema.json`](backend/feature_schema.json).
+All values are documented in [`.env.example`](.env.example); no secrets are committed.
 
-## Results
+### Without Docker (three terminals)
 
-Test split: 60,000 rows. Full report: [`docs/evidence/model_metrics.txt`](docs/evidence/model_metrics.txt).
+```bash
+# 1. ML service (port 5000)
+python -m venv .venv && . .venv/bin/activate && pip install -r ml-service/requirements.txt
+python ml-service/app.py
 
-| Metric | Model | Majority-class baseline (always Severity 2) |
-|---|---:|---:|
-| Accuracy | 0.5681 | **0.7964** |
-| Macro-F1 | **0.3826** | 0.2217 |
-| Balanced accuracy | **0.6509** | 0.2500 |
-| Weighted F1 | 0.6353 | 0.7061 |
+# 2. PHP API (port 8000)
+cd backend-php && composer install
+php -S 127.0.0.1:8000 -t public public/index.php
 
-Baseline macro-F1, balanced accuracy and weighted F1 are computed from the test class counts (47,781 of 60,000 rows are Severity 2).
+# 3. Angular (port 4200, proxies /api to PHP)
+cd frontend && npm ci && npx ng serve
+```
 
-Per class (test split):
+### Tests
 
-| Severity | Precision | Recall | F1 | Test rows |
-|---|---:|---:|---:|---:|
-| 1 | 0.067 | 0.601 | 0.121 | 524 |
-| 2 | 0.953 | 0.516 | 0.669 | 47,781 |
-| 3 | 0.451 | 0.794 | 0.575 | 10,123 |
-| 4 | 0.094 | 0.693 | 0.165 | 1,572 |
+```bash
+cd backend-php && composer lint && composer stan && composer test     # php -l, PHPStan L6, PHPUnit (19 tests)
+cd frontend && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build   # 48 tests
+python -m pytest -q ml-service/tests                                    # 14 tests
+BASE_URL=http://localhost:8080 bash tests/e2e/e2e.sh                     # 19 E2E assertions on the running stack
+```
 
-## Limitations
+## 4. Decoupled & combined CI/CD
 
-- **Accuracy is below the trivial baseline.** Always predicting Severity 2 gives 0.7964 accuracy; the model gives 0.5681. `class_weight="balanced"` deliberately trades overall accuracy for recall on the rare classes. Macro-F1 and balanced accuracy are the more honest headline metrics for this imbalanced task.
-- **Rare classes are predicted poorly.** Severity 1 precision is 0.067 and Severity 4 precision is 0.094: most predictions of 1 or 4 are wrong.
-- **`Source` is a data-provider field.** It may act as a proxy for how severity was recorded by each provider (a dataset artifact) rather than a causal factor.
-- **Closed category lists.** `State` and `Weather_Condition` accept only values seen in training; anything else is rejected with HTTP 400.
-- **Static hosting only.** GitHub Pages serves the Angular UI without a backend, so predictions require running Flask and Angular locally.
-- **Prototype.** Built for teaching and research; not for operational, safety or insurance decisions.
+| Pipeline | File | Runs when | Steps |
+|---|---|---|---|
+| 1. Backend CI (PHP) | [`backend-ci.yml`](.github/workflows/backend-ci.yml) | only `backend-php/**` changes | setup PHP 8.4 → `composer validate` → `composer install` → `php -l` → PHPStan → PHPUnit (JUnit report) → production bundle artifact |
+| 2. Frontend CI (Angular) | [`frontend-ci.yml`](.github/workflows/frontend-ci.yml) | only `frontend/**` (and the two schema files) change | Node 22 → `npm ci` → ESLint → `tsc --noEmit` → unit tests → production build → dist artifact |
+| 3. Integration & E2E | [`integration-e2e.yml`](.github/workflows/integration-e2e.yml) | every push / PR | `docker compose up --build --wait` → ml-service tests in its container → `tests/e2e/e2e.sh` → **on `main` only:** push images to GHCR → deploy to EC2 → live E2E |
 
-## Versions
+- **Failure isolation:** pipelines 1 and 2 are separate workflows with path filters, so a PHP failure never runs, blocks or marks the frontend pipeline (and the reverse).
+- **Quality gate:** `publish` and `deploy` have `needs:` on the E2E job; one failed assertion stops the run before any image is pushed or the server is touched.
+- Details: [`docs/capstone/CICD.md`](docs/capstone/CICD.md). Evidence (green runs, logs): [`docs/evidence/`](docs/evidence/).
 
-| Tool | Version |
-|---|---|
-| OS (development) | Windows 11 Home 10.0.22631 |
-| Python | 3.14.0 (project `.venv`) |
-| Node.js / npm | v22.23.1 / 10.9.8 |
-| Git | 2.54.0 |
-| Angular CLI / @angular/core | 22.2.4 / 22.2.3 (engines: node `^22.22.3 \|\| ^24.15.0 \|\| >=26`) |
-| Flask | 3.1.3 |
-| pandas / numpy | 3.1.0 / 2.5.4 |
-| scikit-learn | 1.9.1 |
-| lightgbm | 4.7.0 |
-| joblib | 1.6.0 |
-| pytest | 9.1.1 |
+## 5. AWS EC2 & Ansible
 
-All Python pins are in `backend/requirements.txt`; the frontend lock file is `frontend/package-lock.json`. Recorded environment: `docs/environment.txt`. On the development PC the Angular CLI is installed locally under `D:\.lab-cache\npm-global` rather than globally; `npx ng ...` from the `frontend` folder works everywhere.
+**EC2 deployment** (step-by-step guide: [`infra/ec2/README.md`](infra/ec2/README.md)): Ubuntu instance with Docker Engine and the Compose plugin (`infra/ec2/bootstrap.sh`), the stack pulled from GHCR and started with `docker compose up -d` (`infra/ec2/deploy.sh`), publicly reachable on port 80. Deployment from GitHub Actions uses the secrets `EC2_HOST`, `EC2_USER` and `EC2_SSH_KEY`.
 
-## Project structure
+Security group inbound rules (least privilege):
+
+| Type | Port | Source | Why |
+|---|---|---|---|
+| SSH | 22 | 0.0.0.0/0 (key-only login) | Administration and the GitHub Actions deploy job |
+| HTTP | 80 | 0.0.0.0/0 | Public web interface (nginx); PHP and Python are not exposed |
+
+Instance details, the live URL and screenshots are recorded in [`docs/evidence/`](docs/evidence/).
+
+**Ansible** ([`ansible/`](ansible/README.md)): `inventory.ini` targets the three running containers with the `community.docker.docker` connection plugin; `install_monitoring.yml` installs and verifies `curl`, `htop`, `net-tools` and `procps` in every container in one run and is idempotent.
+
+```bash
+cd ansible
+ansible-playbook install_monitoring.yml      # run 1: installs (changed=2 per container)
+ansible-playbook install_monitoring.yml      # run 2: changed=0 (idempotent)
+```
+
+Recorded local run (Docker Desktop, 18 Dec 2026):
+
+```text
+Run 1   research-backend-php : ok=6 changed=2 failed=0 skipped=1
+        research-frontend    : ok=6 changed=2 failed=0 skipped=1
+        research-ml-service  : ok=6 changed=2 failed=0 skipped=1
+Run 2   research-backend-php : ok=6 changed=0 failed=0 skipped=1
+        research-frontend    : ok=6 changed=0 failed=0 skipped=1
+        research-ml-service  : ok=6 changed=0 failed=0 skipped=1
+```
+
+## 6. Research manuscript & citation
+
+The LaTeX source (Overleaf, official MDPI template) and the compiled PDF are in [`paper/`](paper/). Target journal: **MDPI *Electronics*** (the journal of the baseline paper). The manuscript includes a *System Architecture, DevOps Pipeline & Reproducibility* section describing this repository.
+
+```bibtex
+@unpublished{fasihullah2026leakage,
+  author = {Fasihullah, Muhammad and Peerzada, Ali Javed},
+  title  = {Leakage-Aware, Cost-Sensitive Prediction of Accident Severity at Onset with
+            Temporal Validation: Revisiting {WCFR} Feature Selection on the {US-Accidents} Dataset},
+  note   = {Manuscript prepared for Electronics (MDPI)},
+  year   = {2026}
+}
+```
+
+---
+
+## Repository structure
 
 ```text
 accident-severity-cicd/
-├── .github/workflows/
-│   ├── ci.yml                 # Full-stack CI (backend + frontend jobs)
-│   ├── docker-build.yml       # Docker CI: build images, test in container, smoke test
-│   └── pages.yml              # Deploy Angular to GitHub Pages
-├── compose.yaml               # Docker Compose: backend + frontend services
-├── backend/
-│   ├── Dockerfile, .dockerignore
-│   ├── app.py                 # Flask API (/health, /predict)
-│   ├── feature_schema.json    # shared input contract (API + UI)
-│   ├── models/model_bundle.joblib
-│   ├── requirements.txt
-│   ├── test_payload.json      # example request body
-│   └── tests/                 # pytest: test_api.py, test_structure.py
-├── data/sample_inputs.csv     # 3 example rows (full dataset not included)
-├── docs/
-│   ├── demo_cheatsheet.md     # lab demo steps (edit -> push -> CI/CD -> Pages)
-│   ├── environment.txt
-│   ├── troubleshooting.md
-│   └── evidence/              # metrics, screenshot, run links
-├── frontend/                  # Angular 22 app
-│   ├── Dockerfile, .dockerignore
-│   ├── proxy.conf.json        # /api -> http://127.0.0.1:5000 (local)
-│   ├── proxy.docker.json      # /api -> http://backend:5000 (inside Docker Compose)
-│   └── src/app/               # app.ts, app.html, app.css, service, specs
-├── notebooks/train_small_lgbm.py
-└── README.md
+├── backend-php/            PHP REST API (Composer, PHPUnit, PHPStan, Dockerfile, .dockerignore)
+├── ml-service/             Python Flask + LightGBM inference microservice (internal only)
+├── frontend/               Angular 22 UI, nginx config, Dockerfile, ESLint, unit tests
+├── dataset/                10k CSV sample, 300k Parquet sample, data dictionary, scripts
+├── ansible/                inventory.ini, install_monitoring.yml, ansible.cfg
+├── infra/ec2/              bootstrap.sh, deploy.sh, AWS guide
+├── tests/e2e/e2e.sh        full-stack E2E test (curl)
+├── .github/workflows/      backend-ci.yml, frontend-ci.yml, integration-e2e.yml
+├── paper/                  LaTeX manuscript + compiled PDF
+├── docs/                   capstone notes, evidence, troubleshooting
+├── notebooks/              training script of the deployed model
+├── compose.yaml            three services on the app-net bridge network
+└── .env.example            documented configuration (no secrets)
 ```
 
-## Setup
+## Limitations
 
-Prerequisites: Python 3.14, Node.js 22 (with npm), Git. Commands are for Windows PowerShell.
+- The deployed 12-input model favours recall on rare classes (`class_weight="balanced"`): its accuracy (0.568) is below always predicting Severity 2 (0.796), and Severity 1 and 4 precision is low. The paper's final model performs much better but is not deployed yet.
+- Severity in US-Accidents measures traffic impact, not injury, and labels drift strongly over time and between data providers (see the paper).
+- `State` and `Weather_Condition` accept only values seen in training.
+- Prototype hardening still missing: HTTPS, login rate limiting, refresh tokens (the token is kept in browser localStorage), and SQLite limits the API to one server.
 
-```powershell
-git clone https://github.com/fasimalik908/accident-severity-cicd.git
-cd accident-severity-cicd
+## Versions
 
-# Backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r backend\requirements.txt
+| Component | Version |
+|---|---|
+| PHP / Composer / PHPUnit / PHPStan | 8.4 (Docker) / 2 / 12.5 / 2.1 |
+| Angular / Node.js / ESLint | 22.2 / 22 / 10 |
+| Python / Flask / scikit-learn / LightGBM | 3.14 / 3.1.3 / 1.9.1 / 4.7.0 |
+| nginx / Apache | nginx:stable / php:8.4-apache |
+| Docker Engine / Compose | 29 / v2 |
+| Ansible core / community.docker | 2.22 / 5.4 |
 
-# Frontend
-cd frontend
-npm ci
-cd ..
-```
-
-## Running locally
-
-Use three PowerShell terminals. Start Flask first and wait until `/health` answers before starting Angular. (Paths below use the development folder `D:\ML_Project`; adjust to your clone.)
-
-**Terminal 1 - Flask API (port 5000)**
-
-```powershell
-cd D:\ML_Project
-.\.venv\Scripts\Activate.ps1
-$env:OPENBLAS_NUM_THREADS='1'; $env:OMP_NUM_THREADS='1'
-python backend\app.py
-```
-
-**Terminal 2 - Angular dev server with API proxy (port 4200)**
-
-```powershell
-cd D:\ML_Project\frontend
-npx ng serve --proxy-config proxy.conf.json --poll 2000
-```
-
-Then open http://localhost:4200, click **Fill sample values** (or fill the form) and click **Predict severity**. The browser calls `/api/predict`; the dev proxy forwards it to `http://127.0.0.1:5000/predict`.
-
-**Terminal 3 - checks, tests and git**
-
-```powershell
-cd D:\ML_Project
-curl.exe -s -m 5 http://127.0.0.1:5000/health
-```
-
-Notes for the low-memory development PC:
-
-- The two `*_NUM_THREADS` variables stop OpenBLAS from failing with `Memory allocation still failed` when memory is tight.
-- `--poll 2000` is needed because the native file watcher makes `ng serve` exit silently on this machine. On other machines `npx ng serve --proxy-config proxy.conf.json` is enough.
-
-## Running with Docker
-
-Prerequisite: Docker Desktop (Docker Engine + Compose v2). From the repository root:
-
-```bash
-docker compose up --build        # build both images and start them (attached; Ctrl+C stops)
-docker compose up -d --wait      # or: start in the background and wait until both are healthy
-docker compose ps                # accident-backend and accident-frontend should be "Up (healthy)"
-```
-
-Then open http://localhost:4200 and use the form as above. Stop with `docker compose down`.
-
-| Service | Image (base) | Port | Notes |
-|---|---|---|---|
-| `backend` | `python:3.14-slim` + `libgomp1` | 5000 | Same pinned `requirements.txt` as CI; `FLASK_HOST=0.0.0.0`; healthcheck calls `/health` |
-| `frontend` | `node:22-alpine` | 4200 | `ng serve --host 0.0.0.0 --proxy-config proxy.docker.json`; starts only after the backend is healthy |
-
-How the containers talk: the browser only talks to the frontend (`localhost:4200/api/...`). The Angular dev server inside the frontend container forwards `/api/*` to `http://backend:5000` over the Compose network. Because of this proxy, the browser never calls Flask directly, so no CORS setup is needed. The frontend image is built with an extra build context (`backend`) because the form is generated from `backend/feature_schema.json` and `backend/test_payload.json`.
-
-Checks used during development:
-
-```bash
-docker compose run --rm --no-deps backend python -m pytest -q tests/test_api.py   # 12 passed
-curl -s -X POST -H 'Content-Type: application/json' --data @backend/test_payload.json \
-  http://localhost:4200/api/predict                                                # "label":"Severity 3"
-```
-
-These are local development containers (Flask development server, Angular dev server). They are not a production deployment.
-
-## Testing
-
-```powershell
-# Backend: 13 tests (tests/test_api.py 12 + tests/test_structure.py 1)
-cd D:\ML_Project
-.\.venv\Scripts\Activate.ps1
-python -m pytest -q backend\tests
-
-# Frontend: 9 Vitest tests, then a production build
-cd D:\ML_Project\frontend
-npm test -- --watch=false
-npm run build
-```
-
-## API
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Status, number of features, task, model version |
-| POST | `/predict` | JSON object with all 12 features; returns the predicted class and probabilities |
-
-Request rules: categories are strings, numbers are JSON numbers, booleans are `true`/`false`. Invalid input returns HTTP 400 with `error` and, where relevant, `field`, `detail`, `missing`, `extra`.
-
-```powershell
-curl.exe -s http://127.0.0.1:5000/health
-# {"features":12,"model_version":"1.0","status":"ok","task":"classification"}
-
-curl.exe -s -X POST http://127.0.0.1:5000/predict -H "Content-Type: application/json" --data-binary "@backend/test_payload.json"
-```
-
-Example request (`backend/test_payload.json`):
-
-```json
-{
-  "Source": "Source2", "State": "PA", "Hour": 17, "Day_of_Week": 1,
-  "Temperature(F)": 36.0, "Humidity(%)": 59.0, "Visibility(mi)": 10.0,
-  "Wind_Speed(mph)": 9.0, "Weather_Condition": "Fair",
-  "Crossing": false, "Junction": true, "Traffic_Signal": false
-}
-```
-
-Response shape (the numbers only illustrate the format):
-
-```json
-{
-  "prediction": 2,
-  "label": "Severity 2",
-  "classes": [1, 2, 3, 4],
-  "probabilities": [0.1, 0.5, 0.3, 0.1],
-  "task": "classification",
-  "model_version": "1.0",
-  "disclaimer": "Teaching/research prototype only. Not for operational, safety or insurance decisions."
-}
-```
-
-## CI/CD
-
-All three workflows run on every push to `main` and can also be started manually (`workflow_dispatch`).
-
-**`.github/workflows/ci.yml` - "Full-stack CI"** (also runs on pull requests to `main`)
-
-- `backend` job: Ubuntu, Python 3.14, `pip install -r backend/requirements.txt`, `python -m pytest -q backend/tests` (API, validation and model-loading tests).
-- `frontend` job: Ubuntu, Node 22, `npm ci`, `npm test -- --watch=false`, `npm run build`, then uploads `frontend/dist/` as the `angular-build` artifact.
-
-**`.github/workflows/pages.yml` - "Deploy Angular to GitHub Pages"**
-
-- `deploy` job: Node 22, `npm ci`, `npm test -- --watch=false` (the unit tests run again before building, so a failing test blocks the deployment), `npx ng build --configuration production --base-href /accident-severity-cicd/`, uploads `frontend/dist/frontend/browser` as the Pages artifact and deploys it with `actions/deploy-pages`.
-- Repository setting required: **Settings > Pages > Source = GitHub Actions**.
-
-**`.github/workflows/docker-build.yml` - "Full Stack Docker Build"** (also runs on pull requests to `main`)
-
-- `docker-build` job: Ubuntu, `docker compose build`, then runs the 12 API tests inside the backend image.
-- Starts the stack with `docker compose up -d --wait` (healthchecks), then runs a smoke test: `/health`, the Angular page, and a POST of `backend/test_payload.json` through the frontend proxy, which must return `"label":"Severity 3"`.
-- Prints the container logs if a step fails, and always runs `docker compose down`.
-- A green run shows that the images build and that the containerised stack answers one known request. It does not push images to a registry, deploy to a server, or prove model accuracy.
-
-One-time prerequisite for pushing workflow files with the GitHub CLI: the login needs the `workflow` scope.
-
-```powershell
-gh auth refresh -h github.com -s workflow   # approve in the browser
-gh auth status                              # scopes should include 'workflow'
-```
-
-## Retraining
-
-The dataset is not in the repository, so pass the path to your copy of the CSV:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python notebooks\train_small_lgbm.py <path-to-csv>
-```
-
-The training script rewrites all model-dependent files itself:
-
-- `backend/models/model_bundle.joblib` (pipeline, features, task, model version)
-- `backend/feature_schema.json` (allowed categories, ranges, test metrics)
-- `data/sample_inputs.csv` (3 example rows)
-- `docs/evidence/model_metrics.txt` (test metrics report)
-
-Then regenerate the example request and rerun the tests:
-
-```powershell
-python backend\make_payload.py
-python -m pytest -q backend\tests
-cd frontend; npm test -- --watch=false
-```
-
-## Troubleshooting and demo
-
-- Errors met during development and their fixes: [`docs/troubleshooting.md`](docs/troubleshooting.md)
-- Lab demo steps (edit, push, CI/CD, Pages): [`docs/demo_cheatsheet.md`](docs/demo_cheatsheet.md)
-- Evidence (metrics, screenshot, run links): [`docs/evidence/`](docs/evidence/README.md)
-
-## Disclaimer
-
-This project is a teaching/research prototype built on a public dataset with known biases and recording artifacts. Its predictions are unreliable, especially for Severity 1 and 4. Do not use it for operational, safety, emergency-response or insurance decisions.
+Earlier lab notes: [`docs/troubleshooting.md`](docs/troubleshooting.md), [`docs/demo_cheatsheet.md`](docs/demo_cheatsheet.md).
