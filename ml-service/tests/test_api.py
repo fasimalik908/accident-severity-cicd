@@ -5,7 +5,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(ROOT / "ml-service"))
 
 from app import app, FEATURES  # noqa: E402
 
@@ -19,7 +19,7 @@ def client():
 
 @pytest.fixture
 def payload():
-    return json.loads((ROOT / "backend" / "test_payload.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "ml-service" / "test_payload.json").read_text(encoding="utf-8"))
 
 
 def test_health(client):
@@ -109,3 +109,14 @@ def test_predict_extra_field(client, payload):
     response = client.post("/predict", json=payload)
     assert response.status_code == 400
     assert "Distance(mi)" in response.get_json()["extra"]
+
+
+def test_schema(client):
+    response = client.get("/schema")
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["task"] == "classification"
+    assert body["classes"] == [1, 2, 3, 4]
+    assert [f["name"] for f in body["features"]] == list(FEATURES)
+    expected = json.loads((ROOT / "ml-service" / "feature_schema.json").read_text(encoding="utf-8"))
+    assert body == expected
