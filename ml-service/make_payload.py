@@ -4,12 +4,12 @@ import joblib
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-bundle = joblib.load(ROOT / "backend/models/model_bundle.joblib")
+bundle = joblib.load(ROOT / "ml-service/models/model_bundle.joblib")
 features = bundle["features"]
-schema = json.loads((ROOT / "backend/feature_schema.json").read_text(encoding="utf-8"))
+schema = json.loads((ROOT / "ml-service/feature_schema.json").read_text(encoding="utf-8"))
 kinds = {f["name"]: f["kind"] for f in schema["features"]}
 
-df = pd.read_csv(ROOT / "data/sample_inputs.csv", nrows=1)
+df = pd.read_csv(ROOT / "dataset/sample_inputs.csv", nrows=1)
 missing = [f for f in features if f not in df.columns]
 if missing:
     raise ValueError(f"Sample CSV missing columns: {missing}")
@@ -22,6 +22,6 @@ for key, value in row.items():
         value = bool(value)  # JSON true/false
     payload[key] = value
 
-out = ROOT / "backend/test_payload.json"
+out = ROOT / "ml-service/test_payload.json"
 out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 print(f"Created {out} with {len(payload)} features")

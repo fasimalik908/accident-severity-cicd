@@ -3,7 +3,7 @@ import json
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
-payload = json.loads((ROOT / "backend/test_payload.json").read_text(encoding="utf-8"))
+payload = json.loads((ROOT / "ml-service/test_payload.json").read_text(encoding="utf-8"))
 
 session = requests.Session()
 session.trust_env = False  # ignore system proxy settings for localhost

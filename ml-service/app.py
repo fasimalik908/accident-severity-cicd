@@ -1,7 +1,7 @@
 """Flask API for the US accidents Severity classifier.
 
 Teaching/research prototype only. Not for operational, safety or insurance decisions.
-Input validation is driven by backend/feature_schema.json.
+Input validation is driven by ml-service/feature_schema.json.
 """
 from pathlib import Path
 import json
@@ -73,6 +73,12 @@ def health():
         "task": TASK,
         "model_version": MODEL_VERSION,
     })
+
+
+@app.get("/schema")
+def schema():
+    """Input-feature schema, used by backend-php's GET /api/catalog/features."""
+    return jsonify(SCHEMA)
 
 
 @app.post("/predict")
